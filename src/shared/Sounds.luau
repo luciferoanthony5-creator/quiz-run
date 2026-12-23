@@ -16,7 +16,7 @@ local Sounds: { Slot } = {
 		label = "Lobby music",
 		music = true,
 		volume = 0.3,
-		pick = 1,
+		pick = 4,
 		options = {
 			{ id = 1840907056, title = "Bossa Lounge" },
 			{ id = 1839580471, title = "Happy Ukulele" },
@@ -42,7 +42,7 @@ local Sounds: { Slot } = {
 		label = "Final sprint music",
 		music = true,
 		volume = 0.35,
-		pick = 1,
+		pick = 3,
 		options = {
 			{ id = 1839336610, title = "Cartoon Chase" },
 			{ id = 1837299865, title = "Surfing 'n' Rocking" },
@@ -53,7 +53,7 @@ local Sounds: { Slot } = {
 		name = "Go",
 		label = "Race start",
 		volume = 0.6,
-		pick = 1,
+		pick = 2,
 		options = {
 			{ id = 9120676127, title = "Whistle" },
 			{ id = 9114402205, title = "Horn" },
