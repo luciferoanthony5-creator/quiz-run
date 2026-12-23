@@ -21,9 +21,9 @@ Config.HardFromQuestion = 7
 -- From this stage on the parkour is narrower and the gaps are longer.
 Config.HardParkourFromStage = 6
 
--- Bots fill a round up to this many racers. Set to 0 to turn bots off; a round then needs
--- two real players.
-Config.FillWithBotsTo = 8
+-- Bots fill a round up to this many racers. At 2, only a player on their own gets one. Set
+-- to 0 to turn bots off; a round then needs two players.
+Config.FillWithBotsTo = 2
 -- Chance that a bot knows the answer, by question difficulty.
 Config.BotAccuracy = { 0.88, 0.75, 0.6 }
 

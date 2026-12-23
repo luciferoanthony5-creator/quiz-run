@@ -125,7 +125,9 @@ local function gather()
 			enter(player.Character, player, player.DisplayName)
 		end
 	end
-	for index = 1, Config.FillWithBotsTo - #standing do
+	-- No player made it in: leave the course empty instead of letting bots race each other.
+	local bots = if #standing > 0 then Config.FillWithBotsTo - #standing else 0
+	for index = 1, bots do
 		local model = Bots.create(index, Course.startSpot(1, #standing + 1))
 		if model then
 			Course.ghost(model)

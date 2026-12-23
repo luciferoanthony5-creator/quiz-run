@@ -315,4 +315,5 @@ for w in (1, 3, 5):
 objs += [palm(2), pine(4)]
 objs += [cliff(w) for w in WORLDS] + [clump(w) for w in WORLDS]
 objs += [windmill(), temple(), pagoda(), station(), wheel()] + props()
-export("valley", objs, cols=7)
+if __name__ == "__main__":
+    export("valley", objs, cols=7)

@@ -5,7 +5,7 @@ One direction, settled 2026-12-23. New ideas have to serve this loop, not replac
 ## The loop
 
 1. In the lobby, players vote for the next quiz by standing on its pad. Then everyone lines
-   up at the start of one straight course. Bots fill small servers.
+   up at the start of one straight course. A player on their own races one bot; with two or more players there are none.
 2. A question appears. Racers run regular parkour, and the question is built into it: the
    course forks into four parkour lanes, one for each answer. You answer by jumping down a
    lane, then the regular parkour carries on.
