@@ -6,28 +6,55 @@ local Config =
 
 local Rules = {}
 
-export type Entry = {
-	pad: number?, -- the pad stood on when time ran out
-	padSince: number, -- when they stepped onto it
-	correct: number, -- right answers so far this round
-}
 export type Verdict = {
-	out: { [number]: boolean }, -- indexes into the entries
-	outcome: "WrongOut" | "AllRight" | "AllWrong" | "SlowestOut" | "WeakestOut",
+	out: { [number]: boolean }, -- indexes into the answers
+	outcome: "SomeOut" | "AllRight" | "AllWrong",
 }
 
--- The pad under a position, or nil for the start platform, a bridge or mid-air off a pad.
-function Rules.padAt(position: Vector3): number?
-	if position.Y < Config.FloorY - 2 then
+-- The answer bay under a position in a stage, or nil outside the bays.
+function Rules.bayAt(position: Vector3, stage: number): number?
+	local forward = Config.distance(position) - (stage - 1) * Config.StageLength
+	if
+		position.Y < Config.FloorY - 1
+		or forward < Config.BaysFrom
+		or forward > Config.BaysTo
+		or math.abs(position.X) >= 2 * Config.BayWidth
+	then
 		return nil
 	end
-	for pad = 1, #Config.PadAngles do
-		local offset = position - Config.padCenter(pad)
-		if Vector3.new(offset.X, 0, offset.Z).Magnitude <= Config.PadRadius then
-			return pad
+	return math.floor(position.X / Config.BayWidth) + 3
+end
+
+-- The topic pad under a position in the lobby, or nil.
+function Rules.topicAt(position: Vector3): number?
+	for topic = 1, #Config.Topics do
+		local offset = position - Config.topicPad(topic)
+		if
+			math.abs(offset.X) <= Config.TopicPadSize.X / 2
+			and math.abs(offset.Z) <= Config.TopicPadSize.Y / 2
+			and offset.Y > -1
+			and offset.Y < 15
+		then
+			return topic
 		end
 	end
 	return nil
+end
+
+-- The topic with the most votes. `roll`, from 0 up to 1, settles ties; with no votes at all
+-- every topic ties.
+function Rules.pickTopic(votes: { number }, roll: number): number
+	local most = 0
+	for _, count in votes do
+		most = math.max(most, count)
+	end
+	local tied = {}
+	for topic, count in votes do
+		if count == most then
+			table.insert(tied, topic)
+		end
+	end
+	return tied[math.floor(roll * #tied) + 1]
 end
 
 function Rules.difficulty(question: number): number
@@ -42,45 +69,35 @@ function Rules.answerSeconds(question: number): number
 	return math.max(Config.AnswerSecondsLeast, seconds)
 end
 
-function Rules.isSuddenDeath(question: number): boolean
-	return question >= Config.SuddenDeathFromQuestion
+-- Decides who is out. `bays` holds each racer's bay, or 0 for a racer who did not reach
+-- one. If nobody is right, nobody is out, so a round never loses its last racer here.
+function Rules.judge(bays: { number }, answer: number): Verdict
+	local out, wrong = {}, 0
+	for index, bay in bays do
+		if bay ~= answer then
+			out[index] = true
+			wrong += 1
+		end
+	end
+	if wrong == #bays then
+		return { out = {}, outcome = "AllWrong" }
+	end
+	return { out = out, outcome = if wrong > 0 then "SomeOut" else "AllRight" }
 end
 
--- Decides who is out. At least one contestant always survives, and in sudden death at least
--- one of two or more always goes, so repeated questions end with exactly one standing.
-function Rules.judge(entries: { Entry }, answer: number, suddenDeath: boolean): Verdict
-	local right, wrong = {}, {}
-	for index, entry in entries do
-		table.insert(if entry.pad == answer then right else wrong, index)
-	end
-
-	if #right > 0 and #wrong > 0 then
-		local out = {}
-		for _, index in wrong do
-			out[index] = true
-		end
-		return { out = out, outcome = "WrongOut" }
-	end
-	if not suddenDeath or #entries < 2 then
-		return { out = {}, outcome = if #wrong > 0 then "AllWrong" else "AllRight" }
-	end
-	if #right > 0 then
-		local slowest = right[1]
-		for _, index in right do
-			if entries[index].padSince > entries[slowest].padSince then
-				slowest = index
-			end
-		end
-		return { out = { [slowest] = true }, outcome = "SlowestOut" }
-	end
-	-- Nobody was right: the fewest right answers this round goes.
-	local weakest = wrong[1]
-	for _, index in wrong do
-		if entries[index].correct < entries[weakest].correct then
-			weakest = index
+-- The sprint winner's index: the furthest racer over the line, or, once time is up, the
+-- furthest racer anywhere. Nil while nobody has won yet.
+function Rules.sprintWinner(distances: { number }, timeUp: boolean): number?
+	local best: number? = nil
+	for index, distance in distances do
+		if best == nil or distance > distances[best] then
+			best = index
 		end
 	end
-	return { out = { [weakest] = true }, outcome = "WeakestOut" }
+	if best and (timeUp or distances[best] >= Config.FinishDistance) then
+		return best
+	end
+	return nil
 end
 
 return Rules

@@ -14,117 +14,136 @@ local function expect(condition: any, message: string?)
 	end
 end
 
-local function entry(pad: number?, padSince: number?, correct: number?): Rules.Entry
-	return { pad = pad, padSince = padSince or 0, correct = correct or 0 }
-end
-
 local CASES: { { name: string, run: () -> () } } = {
 	{
-		name = "wrong pads and no pad are out, right pad survives",
+		name = "wrong bays and no bay are out, the right bay survives",
 		run = function()
-			local verdict = Rules.judge({ entry(2), entry(1), entry(nil), entry(2) }, 2, false)
-			expect(verdict.outcome == "WrongOut")
+			local verdict = Rules.judge({ 2, 1, 0, 2 }, 2)
+			expect(verdict.outcome == "SomeOut")
 			expect(not verdict.out[1] and verdict.out[2] and verdict.out[3] and not verdict.out[4])
 		end,
 	},
 	{
 		name = "nobody right means nobody out",
 		run = function()
-			local verdict = Rules.judge({ entry(1), entry(nil) }, 2, false)
+			local verdict = Rules.judge({ 1, 0 }, 2)
 			expect(verdict.outcome == "AllWrong" and next(verdict.out) == nil)
 		end,
 	},
 	{
-		name = "sudden death: slowest right answer is out",
+		name = "everybody right means nobody out",
 		run = function()
-			local verdict = Rules.judge({ entry(2, 5), entry(2, 9), entry(2, 7) }, 2, true)
-			expect(verdict.outcome == "SlowestOut")
-			expect(verdict.out[2] and not verdict.out[1] and not verdict.out[3])
+			local verdict = Rules.judge({ 3, 3 }, 3)
+			expect(verdict.outcome == "AllRight" and next(verdict.out) == nil)
 		end,
 	},
 	{
-		name = "sudden death: fewest right answers goes when nobody is right",
+		name = "sprint: nobody wins before the line, then the first over it does",
 		run = function()
-			local verdict = Rules.judge({ entry(1, 0, 4), entry(nil, 0, 2) }, 2, true)
-			expect(verdict.outcome == "WeakestOut" and verdict.out[2] and not verdict.out[1])
+			local line = Config.FinishDistance
+			expect(Rules.sprintWinner({ line - 1, line - 50 }, false) == nil)
+			expect(Rules.sprintWinner({ line - 1, line + 1 }, false) == 2)
+			expect(Rules.sprintWinner({}, true) == nil)
 		end,
 	},
 	{
-		name = "1000 random rounds all end with exactly one standing",
+		name = "sprint: the furthest racer wins when time is up",
+		run = function()
+			expect(Rules.sprintWinner({ 10, 30, 20 }, true) == 2)
+		end,
+	},
+	{
+		name = "1000 random races always leave somebody standing for the sprint",
 		run = function()
 			local random = Random.new(1)
 			for _ = 1, 1000 do
-				local size = random:NextInteger(2, 30)
-				local standing: { Rules.Entry } = {}
-				for _ = 1, size do
-					table.insert(standing, entry(nil))
-				end
-				local question = 0
-				while #standing > 1 do
-					question += 1
-					expect(question <= Config.SuddenDeathFromQuestion + size, "round never ended")
-					for _, one in standing do
-						local pad = random:NextInteger(0, 4)
-						one.pad = if pad == 0 then nil else pad
-						one.padSince = random:NextNumber()
+				local racers = random:NextInteger(2, 30)
+				for _ = 1, Config.Stages - 1 do
+					local bays = {}
+					for index = 1, racers do
+						bays[index] = random:NextInteger(0, 4)
 					end
-					local verdict = Rules.judge(standing, 1, Rules.isSuddenDeath(question))
-					local left = {}
-					for index, one in standing do
-						if not verdict.out[index] then
-							table.insert(left, one)
-						end
+					local verdict = Rules.judge(bays, 1)
+					for _ in verdict.out do
+						racers -= 1
 					end
-					standing = left
+					expect(racers >= 1, "nobody left standing")
 				end
-				expect(#standing == 1, "nobody left standing")
 			end
 		end,
 	},
 	{
-		name = "pads are found by position and do not overlap",
+		name = "bays are found by position",
 		run = function()
-			for pad = 1, 4 do
-				local center = Config.padCenter(pad)
-				expect(Rules.padAt(center + Vector3.new(0, 3, 0)) == pad)
-				expect(Rules.padAt(center - Vector3.new(0, 20, 0)) == nil)
-				if pad > 1 then
-					local gap = (center - Config.padCenter(pad - 1)).Magnitude
-					expect(gap > 2 * Config.PadRadius, "pads overlap")
+			local middle = (Config.BaysFrom + Config.BaysTo) / 2
+			for stage = 1, Config.Stages - 1 do
+				for bay = 1, 4 do
+					local at = Config.at(stage, Config.bayX(bay), 3, middle)
+					expect(Rules.bayAt(at, stage) == bay)
+					expect(Rules.bayAt(at, stage + 1) == nil, "found in the wrong stage")
 				end
+				expect(Rules.bayAt(Config.at(stage, 0, 3, 10), stage) == nil)
+				expect(
+					Rules.bayAt(Config.at(stage, 5, -9, middle), stage) == nil,
+					"under the floor"
+				)
 			end
-			expect(Rules.padAt(Vector3.new(0, Config.FloorY + 3, 0)) == nil)
 		end,
 	},
 	{
-		name = "every question is well formed, and every difficulty has some",
+		name = "topic pads are found by position, and only on the pad",
 		run = function()
-			local seen, counts = {}, { 0, 0, 0 }
-			for _, row in Questions.All do
-				expect(not seen[row.prompt], `asked twice: {row.prompt}`)
-				seen[row.prompt] = true
-				counts[row.difficulty] += 1
-				expect(#row.choices == 4, row.prompt)
-				local choices = {}
-				for _, choice in row.choices do
-					expect(type(choice) == "string" and choice ~= "", row.prompt)
-					expect(not choices[choice], `repeated answer: {row.prompt}`)
-					choices[choice] = true
-				end
+			for topic = 1, #Config.Topics do
+				expect(Rules.topicAt(Config.topicPad(topic) + Vector3.new(0, 3, 0)) == topic)
 			end
-			expect(math.min(counts[1], counts[2], counts[3]) >= 10)
+			expect(Rules.topicAt(Config.LobbyPosition + Vector3.new(0, 3, 9)) == nil)
+		end,
+	},
+	{
+		name = "the most voted topic wins, and ties are settled by the roll",
+		run = function()
+			expect(Rules.pickTopic({ 0, 3, 1 }, 0.9) == 2)
+			expect(Rules.pickTopic({ 2, 0, 2 }, 0) == 1)
+			expect(Rules.pickTopic({ 2, 0, 2 }, 0.99) == 3)
+			expect(Rules.pickTopic({ 0, 0, 0 }, 0.5) == 2)
+		end,
+	},
+	{
+		name = "every topic's questions are well formed, with enough for a race",
+		run = function()
+			for index, topic in Config.Topics do
+				local seen, counts = {}, { 0, 0, 0 }
+				for _, row in Questions.ByTopic[index] do
+					local key = row.prompt .. row.flag
+					expect(not seen[key], `asked twice: {key}`)
+					seen[key] = true
+					counts[row.difficulty] += 1
+					expect(#row.choices == 4, row.prompt)
+					local choices = {}
+					for _, choice in row.choices do
+						expect(type(choice) == "string" and choice ~= "", row.prompt)
+						expect(not choices[choice], `repeated answer: {row.prompt}`)
+						choices[choice] = true
+					end
+				end
+				-- A race asks three of each difficulty.
+				expect(math.min(counts[1], counts[2], counts[3]) >= 3, `{topic.id} is too small`)
+			end
 		end,
 	},
 	{
 		name = "a drawn question points at its right answer",
 		run = function()
-			local right = {}
-			for _, row in Questions.All do
-				right[row.prompt] = row.choices[1]
-			end
-			for _ = 1, 100 do
-				local question = Questions.draw(2)
-				expect(question.choices[question.answer] == right[question.prompt])
+			for index in Config.Topics do
+				local right = {}
+				for _, row in Questions.ByTopic[index] do
+					right[row.prompt .. row.flag] = row.choices[1]
+				end
+				for _ = 1, 40 do
+					local question = Questions.draw(index, 2)
+					local key = question.prompt .. question.flag
+					expect(question.choices[question.answer] == right[key], key)
+				end
 			end
 		end,
 	},

@@ -1,187 +1,157 @@
 --!strict
--- The HUD: question, answers, timer, who is left, and what just happened. It only draws what
--- the server writes on ReplicatedStorage.RoundState.
+-- Turns what the server writes on ReplicatedStorage.RoundState into the HUD, the sounds and
+-- the camera.
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local SoundService = game:GetService("SoundService")
-local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Config =
 	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript)
+local Audio = require(script.Audio)
+local Hud = require(script.Hud)
+local Sky = require(script.Sky)
+local SoundBoard = require(script.SoundBoard)
+
+local RACER_TAG = "Racer"
+local TICKING_FROM = 5
+
 local state = ReplicatedStorage:WaitForChild("RoundState")
 local player = Players.LocalPlayer
-
-local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
-local INK = Color3.fromRGB(26, 21, 56)
-local WHITE = Color3.new(1, 1, 1)
-local HURRY_SECONDS = 3
-
-local gui = Instance.new("ScreenGui")
-gui.Name = "QuizHud"
-gui.ResetOnSpawn = false
-gui.Parent = player:WaitForChild("PlayerGui")
-
--- Everything is laid out at 900 px wide and scaled to the screen.
-local stage = Instance.new("Frame")
-stage.BackgroundTransparency = 1
-stage.AnchorPoint = Vector2.new(0.5, 0)
-stage.Position = UDim2.fromScale(0.5, 0)
-stage.Size = UDim2.fromOffset(900, 600)
-stage.Parent = gui
-local scale = Instance.new("UIScale")
-scale.Parent = stage
-
-local function fit()
-	local size = gui.AbsoluteSize
-	scale.Scale = math.clamp(math.min(size.X / 960, size.Y / 760), 0.4, 1.3)
-end
-gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-fit()
-
-local function box(
-	parent: Instance,
-	x: number,
-	y: number,
-	w: number,
-	h: number,
-	color: Color3
-): Frame
-	local made = Instance.new("Frame")
-	made.Position = UDim2.fromOffset(x, y)
-	made.Size = UDim2.fromOffset(w, h)
-	made.BackgroundColor3 = color
-	made.BorderSizePixel = 0
-	made.Parent = parent
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 12)
-	corner.Parent = made
-	return made
-end
-
-local function text(
-	parent: Instance,
-	x: number,
-	y: number,
-	w: number,
-	h: number,
-	size: number
-): TextLabel
-	local made = Instance.new("TextLabel")
-	made.BackgroundTransparency = 1
-	made.Position = UDim2.fromOffset(x, y)
-	made.Size = UDim2.fromOffset(w, h)
-	made.FontFace = FONT
-	made.TextColor3 = WHITE
-	made.TextScaled = true
-	made.TextWrapped = true
-	made.Text = ""
-	made.Parent = parent
-	local limit = Instance.new("UITextSizeConstraint")
-	limit.MaxTextSize = size
-	limit.Parent = made
-	return made
-end
-
-local card = box(stage, 100, 8, 700, 176, INK)
-card.BackgroundTransparency = 0.08
-local info = text(card, 18, 8, 664, 22, 20)
-info.TextColor3 = Color3.fromRGB(190, 182, 235)
-local prompt = text(card, 18, 32, 664, 62, 30)
-local track = box(card, 18, 100, 664, 8, Color3.fromRGB(62, 54, 110))
-local bar = box(track, 0, 0, 664, 8, WHITE)
-
-local chips: { { frame: Frame, label: TextLabel } } = {}
-for pad = 1, 4 do
-	local frame = box(card, 18 + (pad - 1) * 168, 118, 160, 48, Config.PadColors[pad])
-	local chip = text(frame, 6, 3, 148, 42, 20)
-	chip.TextColor3 = INK
-	chips[pad] = { frame = frame, label = chip }
-end
-
-local banner = text(stage, 50, 196, 800, 62, 54)
-local detail = text(stage, 100, 258, 700, 32, 26)
-local verdict = text(stage, 100, 296, 700, 40, 34)
-for _, label in { banner, detail, verdict } do
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 3
-	stroke.Color = INK
-	stroke.Parent = label
-end
-
-local function sound(file: string, volume: number, speed: number)
-	local made = Instance.new("Sound")
-	made.SoundId = "rbxasset://sounds/" .. file
-	made.Volume = volume
-	made.PlaybackSpeed = speed
-	made.PlayOnRemove = true
-	made.Parent = SoundService
-	made:Destroy()
-end
 
 local function read(name: string): any
 	return state:GetAttribute(name)
 end
 
-local lastPhase = ""
-local wasStanding = false -- as this phase began
+local function racing(): boolean
+	return player:GetAttribute("Standing") == true
+end
 
-local function lookAtPads()
-	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
+local function rootOf(model: Instance?): BasePart?
+	local root = model and model:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root else nil
+end
+
+-- Spectating: players who are out follow somebody who is still racing.
+
+local watched: Model? = nil
+
+local function watch(model: Model?)
 	local camera = Workspace.CurrentCamera
-	if root and root:IsA("BasePart") and camera then
-		local head = Vector3.new(0, Config.FloorY + 5, 0)
-		camera.CFrame = CFrame.lookAt(head + Vector3.new(0, 9, 24), head + Vector3.new(0, 0, -40))
+	local subject = (model or player.Character)
+		and (model or player.Character :: Model):FindFirstChildOfClass("Humanoid")
+	watched = model
+	if camera and subject then
+		camera.CameraSubject = subject
+	end
+	Hud.setWatching(if model then model.Name else nil)
+end
+
+local function watchNext()
+	local racers = CollectionService:GetTagged(RACER_TAG)
+	if #racers > 0 then
+		local index = if watched then table.find(racers, watched) or 0 else 0
+		watch(racers[index % #racers + 1] :: Model)
+	end
+end
+Hud.watchNext:Connect(watchNext)
+
+local function updateSpectating()
+	local phase = read("Phase")
+	local live = phase ~= "Intermission" and not racing()
+	if live then
+		if not watched or not watched:HasTag(RACER_TAG) then
+			watchNext()
+		end
+		-- Respawning points the camera back at the player's own character.
+		local camera = Workspace.CurrentCamera
+		local subject = watched and watched:FindFirstChildOfClass("Humanoid")
+		if camera and subject and camera.CameraSubject ~= subject then
+			camera.CameraSubject = subject
+		end
+	elseif watched then
+		watch(nil)
 	end
 end
 
+local function lookDownCourse()
+	local root = rootOf(player.Character)
+	local camera = Workspace.CurrentCamera
+	if root and camera then
+		local head = root.Position + Vector3.new(0, 2, 0)
+		camera.CFrame = CFrame.lookAt(head + Vector3.new(0, 5, 13), head + Vector3.new(0, 0, -12))
+	end
+end
+
+-- Drawing
+
+local lastPhase = ""
+local wasRacing = false -- as the current phase began
+local racersBefore = 0
+
 local function render()
 	local phase = read("Phase")
-	local playing = phase == "Question" or phase == "Locked" or phase == "Reveal"
-	local standing = player:GetAttribute("Standing") == true
-	local correct = read("Correct") or 0
-
-	card.Visible = playing
-	info.Text = `Question {read("Number") or 0}   •   {read("Standing") or 0} standing`
-		.. (if standing or phase == "Reveal" then "" else "   •   Spectating")
-	prompt.Text = read("Prompt") or ""
-	for pad, chip in chips do
-		chip.label.Text = `{Config.Letters[pad]}: {read("Answer" .. pad) or ""}`
-		chip.frame.BackgroundTransparency = if correct ~= 0 and correct ~= pad then 0.75 else 0
-		chip.label.TextTransparency = if correct ~= 0 and correct ~= pad then 0.5 else 0
-		chip.frame.BackgroundColor3 = if correct == pad
-			then Config.RightColor
-			else Config.PadColors[pad]
+	local answers = {}
+	for bay = 1, 4 do
+		answers[bay] = read("Answer" .. bay) or ""
 	end
-	banner.Text = read("Headline") or ""
-	detail.Text = read("Detail") or ""
-
+	Hud.show({
+		phase = phase,
+		number = read("Number") or 0,
+		prompt = read("Prompt") or "",
+		flag = read("Flag") or "",
+		topic = Config.Topics[read("Topic") or 1].name,
+		answers = answers,
+		correct = read("Correct") or 0,
+		racersLeft = read("Standing") or 0,
+		racing = racing(),
+		headline = read("Headline") or "",
+		detail = read("Detail") or "",
+	})
 	if phase == lastPhase then
 		return
 	end
 	lastPhase = phase
-	verdict.Text = ""
-	if phase == "Question" then
-		sound("action_jump_land.mp3", 0.6, 1.4)
-		if standing then
-			-- Let the server's teleport arrive before turning the camera.
-			task.delay(0.1, lookAtPads)
+	Hud.enterPhase(phase)
+	Audio.music(
+		if phase == "Intermission"
+			then "Lobby"
+			elseif phase == "Sprint" then "Sprint"
+			elseif phase == "Winner" then nil
+			else "Race"
+	)
+	Hud.setVerdict("")
+	if phase == "Ready" then
+		-- Let the server's teleport arrive before turning the camera.
+		task.delay(0.15, lookDownCourse)
+	elseif phase == "Sprint" then
+		Audio.play("Go")
+	elseif phase == "Question" then
+		if read("Number") == 1 then
+			Audio.play("Go")
 		end
 	elseif phase == "Reveal" then
-		if wasStanding then
-			verdict.Text = if standing then "You're safe!" else "You're out!"
-			verdict.TextColor3 = if standing then Config.RightColor else Config.WrongColor
+		if wasRacing and racing() then
+			Hud.setVerdict("You're safe!", Config.RightColor)
+			Audio.play("Right")
+		elseif wasRacing then
+			Hud.setVerdict("You're out!", Config.WrongColor)
+			Audio.play("Wrong")
 		end
-		sound("impact_explosion_03.mp3", 0.35, 1.2)
-	elseif phase == "Winner" and standing then
-		verdict.Text = "You are the last one standing!"
-		verdict.TextColor3 = Config.PadColors[4]
+		if (read("Standing") or 0) < racersBefore then
+			Audio.play("Fling")
+		end
+	elseif phase == "Winner" then
+		Audio.play("Win")
+		if racing() then
+			Hud.setVerdict("You are the last one standing!", Config.BayColors[4])
+		elseif wasRacing then
+			Hud.setVerdict("So close!", Config.WrongColor)
+		end
 	end
-	wasStanding = standing
-	banner.TextTransparency = 1
-	TweenService:Create(banner, TweenInfo.new(0.2), { TextTransparency = 0 }):Play()
+	wasRacing = racing()
+	racersBefore = read("Standing") or 0
 end
 
 -- The server writes several attributes at once; draw once after the last of them.
@@ -199,19 +169,48 @@ state.AttributeChanged:Connect(queue)
 player:GetAttributeChangedSignal("Standing"):Connect(queue)
 render()
 
+SoundBoard.start()
+
 local lastSecond = 0
-RunService.RenderStepped:Connect(function()
-	local left = math.max(0, (read("EndsAt") or 0) - Workspace:GetServerTimeNow())
+local wasFalling = false
+RunService.RenderStepped:Connect(function(elapsed)
+	Sky.update(elapsed)
+	updateSpectating()
+
 	local phase = read("Phase")
+	local left = math.max(0, (read("EndsAt") or 0) - Workspace:GetServerTimeNow())
 	local second = math.ceil(left)
-	if phase == "Question" then
-		bar.Size = UDim2.fromScale(math.clamp(left / (read("PhaseSeconds") or 1), 0, 1), 1)
-		bar.BackgroundColor3 = if second <= HURRY_SECONDS then Config.WrongColor else WHITE
-		if second ~= lastSecond and second > 0 and second <= HURRY_SECONDS then
-			sound("volume_slider.ogg", 0.8, 1)
+	if phase == "Question" or phase == "Sprint" then
+		Hud.setClock(left)
+		if second ~= lastSecond and second > 0 and second <= TICKING_FROM then
+			Audio.play("Tick")
 		end
 	elseif phase == "Intermission" and left > 0 then
-		banner.Text = `Next round in {second}`
+		Hud.setHeadline(`Next race in {second}`)
+	elseif phase == "Ready" and left > 0 then
+		Hud.setHeadline(tostring(second))
 	end
 	lastSecond = second
+
+	-- The server puts fallen racers back; the splash is heard on the way down.
+	local own = rootOf(player.Character)
+	local falling = racing() and own ~= nil and own.Position.Y < Config.CatchY + 6
+	if falling and not wasFalling then
+		Audio.play("Splash")
+	end
+	wasFalling = falling
+
+	local mine: number? = nil
+	local others = {}
+	for _, model in CollectionService:GetTagged(RACER_TAG) do
+		local root = rootOf(model)
+		if root then
+			if model == player.Character then
+				mine = Config.distance(root.Position)
+			else
+				table.insert(others, Config.distance(root.Position))
+			end
+		end
+	end
+	Hud.setProgress(mine, others)
 end)

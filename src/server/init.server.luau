@@ -1,15 +1,13 @@
 --!strict
--- Bootstrap: optional specs, the arena, then rounds forever.
+-- Bootstrap: optional specs, the course, then rounds forever.
 local ServerScriptService = game:GetService("ServerScriptService")
 
 if ServerScriptService:GetAttribute("RunTests") == true then
 	require(script.Tests).run()
 end
 
-local Arena = require(script.Arena)
+local Course = require(script.Course)
 local RoundService = require(script.RoundService)
 
-Arena.build()
-Arena.reset()
-Arena.watchCharacters()
+Course.build()
 RoundService.start()

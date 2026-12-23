@@ -4,35 +4,74 @@
     "$className": "DataModel",
     "Workspace": {
       "$className": "Workspace",
-      "$properties": { "StreamingEnabled": false, "FallenPartsDestroyHeight": -50 }
+      "$properties": {
+        "StreamingEnabled": false,
+        "FallenPartsDestroyHeight": -80
+      },
+      "Terrain": {
+        "$className": "Terrain",
+        "Clouds": {
+          "$className": "Clouds",
+          "$properties": {
+            "Cover": 0.55,
+            "Density": 0.6,
+            "Color": [
+              1,
+              1,
+              1
+            ]
+          }
+        }
+      }
     },
     "Players": {
       "$className": "Players",
-      "$properties": { "RespawnTime": 2 }
+      "$properties": {
+        "RespawnTime": 2
+      }
     },
     "Lighting": {
       "$className": "Lighting",
       "$properties": {
         "Technology": "ShadowMap",
-        "ClockTime": 18.4,
-        "Brightness": 2,
-        "Ambient": [0.36, 0.33, 0.5],
-        "OutdoorAmbient": [0.45, 0.42, 0.6]
+        "ClockTime": 14.2,
+        "GeographicLatitude": 28,
+        "Brightness": 2.6,
+        "Ambient": [
+          0.45,
+          0.45,
+          0.52
+        ],
+        "OutdoorAmbient": [
+          0.55,
+          0.55,
+          0.62
+        ],
+        "ShadowSoftness": 0.3
       }
     },
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
-      "Shared": { "$path": "src/shared" }
+      "Shared": {
+        "$path": "src/shared"
+      }
     },
     "ServerScriptService": {
       "$className": "ServerScriptService",
-      "Server": { "$path": "src/server" }
+      "Server": {
+        "$path": "src/server"
+      }
     },
     "StarterPlayer": {
       "$className": "StarterPlayer",
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
-        "Client": { "$path": "src/client" }
+        "Client": {
+          "$path": "src/client"
+        }
+      },
+      "$properties": {
+        "CharacterWalkSpeed": 20
       }
     }
   }

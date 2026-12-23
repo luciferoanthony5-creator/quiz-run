@@ -1,12 +1,14 @@
 --!strict
 -- Bot contestants that fill up small servers. They play by the same rules as everyone else:
--- they walk to a pad and are judged by where they stand.
+-- they run the parkour and are judged by the bay they stand in.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local Config =
 	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript)
+local Obstacles = require(script.Parent.Obstacles)
 
 local NAMES = { "Ada", "Bolt", "Clover", "Dash", "Echo", "Fig", "Gizmo", "Hex", "Iris", "Jolt" }
 local RUN_ANIMATION = "rbxassetid://507767714"
@@ -39,7 +41,7 @@ end
 function Bots.create(index: number, at: CFrame): Model?
 	local description = Instance.new("HumanoidDescription")
 	local skin =
-		Config.PadColors[(index - 1) % #Config.PadColors + 1]:Lerp(Color3.new(1, 1, 1), 0.35)
+		Config.BayColors[(index - 1) % #Config.BayColors + 1]:Lerp(Color3.new(1, 1, 1), 0.35)
 	for _, limb in { "Head", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" } do
 		(description :: any)[limb .. "Color"] = skin
 	end
@@ -57,40 +59,66 @@ function Bots.create(index: number, at: CFrame): Model?
 	model.Parent = Workspace
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	humanoid.DisplayName = model.Name
+	humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	root:SetNetworkOwner(nil)
 	animate(humanoid)
 	return model
 end
 
--- Sends a bot to answer: it thinks, picks a pad and walks there by its bridge. `mayWalk` is
--- asked before every step, so the bot stops when time is up.
-function Bots.answer(model: Model, answer: number, difficulty: number, mayWalk: () -> boolean)
-	local pad = answer
-	if math.random() > Config.BotAccuracy[difficulty] then
-		pad = (answer - 1 + math.random(1, 3)) % 4 + 1
-	end
+-- Runs a bot down a stage: along `lane`, then on to `target`. It starts
+-- again from the top after a fall, and stops when `mayRun` turns false.
+function Bots.run(model: Model, lane: { Obstacles.Step }, target: Vector3, mayRun: () -> boolean)
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
-	if not humanoid then
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not root or not root:IsA("BasePart") then
 		return
 	end
-	local direction, center = Config.padDirection(pad), Config.padCenter(pad)
-	local reach = Config.PadRadius * 0.6
-	local steps = {
-		direction * (Config.StartRadius - 2) + Vector3.new(0, Config.FloorY, 0),
-		direction * (Config.PadDistance - Config.PadRadius + 3) + Vector3.new(0, Config.FloorY, 0),
-		center + Vector3.new(math.random() * 2 - 1, 0, math.random() * 2 - 1) * reach,
-	}
+	local steps = table.clone(lane)
+	table.insert(steps, { to = target, jump = false })
+
 	task.spawn(function()
-		task.wait(0.4 + math.random() * 2.2)
-		for _, step in steps do
-			if not mayWalk() then
-				return
+		task.wait(0.2 + math.random() * 1.6)
+		local index = 1
+		while index <= #steps and mayRun() and humanoid.Health > 0 do
+			local step = steps[index]
+			local began = os.clock()
+			local arrived = false
+			local jumped = false
+			while mayRun() and humanoid.Health > 0 do
+				humanoid:MoveTo(step.to)
+				local offset = step.to - root.Position
+				local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
+				-- A jump asked for in the moment of landing is ignored, so ask until it happens.
+				if step.jump and not jumped then
+					humanoid.Jump = true
+					jumped = not grounded
+				end
+				local landed = not step.jump or (jumped and grounded)
+				if Vector3.new(offset.X, 0, offset.Z).Magnitude < 1.5 and landed then
+					arrived = true
+					break
+				end
+				-- Sent back after a fall, or stuck.
+				if -offset.Z > 45 or offset.Z < -45 or os.clock() - began > 5 then
+					break
+				end
+				task.wait()
 			end
-			humanoid:MoveTo(step)
-			humanoid.MoveToFinished:Wait()
+			index = if arrived then index + 1 else 1
+			if not arrived then
+				task.wait(0.2)
+			end
 		end
 	end)
+end
+
+-- Which bay a bot goes for.
+function Bots.guess(answer: number, difficulty: number): number
+	if math.random() > Config.BotAccuracy[difficulty] then
+		return (answer - 1 + math.random(1, 3)) % 4 + 1
+	end
+	return answer
 end
 
 return Bots

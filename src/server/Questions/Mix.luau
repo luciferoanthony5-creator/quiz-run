@@ -1,8 +1,6 @@
 --!strict
--- The question bank. It lives on the server so clients cannot read the answers.
--- Each row: difficulty (1 easy, 2 medium, 3 hard), question, RIGHT answer, three wrong ones.
--- The game shuffles the answers onto the pads.
-local ROWS: { { any } } = {
+-- General knowledge.
+return {
 	-- Easy
 	{ 1, "How many legs does a spider have?", "8", "6", "10", "12" },
 	{ 1, "Which planet do we live on?", "Earth", "Mars", "Venus", "Jupiter" },
@@ -210,48 +208,4 @@ local ROWS: { { any } } = {
 		"Anagram",
 		"Acronym",
 	},
-}
-
-export type Row = { difficulty: number, prompt: string, choices: { string } }
-export type Question = { prompt: string, choices: { string }, answer: number }
-
-local Questions = {}
-
--- Every question; choices[1] is the right answer.
-Questions.All = {} :: { Row }
-for _, row in ROWS do
-	table.insert(Questions.All, {
-		difficulty = row[1],
-		prompt = row[2],
-		choices = { row[3], row[4], row[5], row[6] },
-	})
-end
-
-local random = Random.new()
-local decks: { [number]: { Row } } = {}
-
--- Draws a question at the given difficulty with its answers shuffled. Nothing repeats until
--- every question of that difficulty has been asked in this server.
-function Questions.draw(difficulty: number): Question
-	local deck = decks[difficulty]
-	if deck == nil or #deck == 0 then
-		deck = {}
-		for _, row in Questions.All do
-			if row.difficulty == difficulty then
-				table.insert(deck, row)
-			end
-		end
-		random:Shuffle(deck)
-		decks[difficulty] = deck
-	end
-	local row = table.remove(deck) :: Row
-	local choices = table.clone(row.choices)
-	random:Shuffle(choices)
-	return {
-		prompt = row.prompt,
-		choices = choices,
-		answer = table.find(choices, row.choices[1]) :: number,
-	}
-end
-
-return Questions
+} :: { { any } }
