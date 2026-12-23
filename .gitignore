@@ -1,0 +1,17 @@
+# Studio place, model and lock/autosave files
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+*.rbxm
+*.rbxmx
+
+# Selene's generated Roblox standard library
+roblox.yml
+
+# Editor / OS
+.vscode/*
+!.vscode/extensions.json
+Thumbs.db
+.DS_Store
+
