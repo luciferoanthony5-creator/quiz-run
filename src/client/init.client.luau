@@ -188,7 +188,7 @@ RunService.RenderStepped:Connect(function(elapsed)
 	local left = math.max(0, (read("EndsAt") or 0) - Workspace:GetServerTimeNow())
 	local second = math.ceil(left)
 	if phase == "Question" or phase == "Sprint" then
-		Hud.setClock(left)
+		Hud.setClock(left, read("PhaseSeconds") or left)
 		if second ~= lastSecond and second > 0 and second <= TICKING_FROM then
 			Audio.play("Tick")
 		end

@@ -26,7 +26,7 @@ local function button(
 	local made = Instance.new("TextButton")
 	made.Position = UDim2.fromOffset(x, y)
 	made.Size = UDim2.fromOffset(w, h)
-	made.BackgroundColor3 = Kit.Panel
+	made.BackgroundColor3 = Kit.Row
 	made.FontFace = Kit.Font
 	made.TextColor3 = Kit.White
 	made.TextSize = 16
@@ -55,13 +55,14 @@ function SoundBoard.start()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "SoundBoard"
 	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	gui.DisplayOrder = 4 -- behind the volume panel
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	local toggle = button(gui, 12, 70, 110, 38, "Sounds")
-	toggle.Position = UDim2.new(0, 12, 0.3, 60) -- under the volume button
+	toggle.Position = UDim2.fromOffset(12, 120) -- under the volume button
 	Kit.outline(toggle, 3)
-	local panel = Kit.frame(gui, 12, 116, 700, #Sounds * ROW + 14)
+	local panel = Kit.frame(gui, 12, 166, 700, #Sounds * ROW + 14)
 	panel.BackgroundTransparency = 0.05
 	panel.BackgroundColor3 = Kit.Ink
 	panel.Visible = false
@@ -79,7 +80,7 @@ function SoundBoard.start()
 			for pick, one in buttons do
 				one.BackgroundColor3 = if pick == slot.pick
 					then Color3.fromRGB(50, 170, 90)
-					else Kit.Panel
+					else Kit.Row
 			end
 		end
 		for pick, option in slot.options do
