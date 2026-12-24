@@ -116,6 +116,27 @@ local Sounds: { Slot } = {
 		},
 	},
 	{
+		name = "Boost",
+		label = "Boost pad",
+		volume = 0.45,
+		pick = 1,
+		options = {
+			{ id = 9114158497, title = "Whoosh" },
+			{ id = 9126073001, title = "Sparkle ding" },
+		},
+	},
+	{
+		name = "Crumble",
+		label = "Tile crumbles",
+		volume = 0.3,
+		pick = 1,
+		options = {
+			{ id = 9118614718, title = "Rock impact" },
+			{ id = 9118664167, title = "Rocks" },
+			{ id = 9118770617, title = "Sand" },
+		},
+	},
+	{
 		name = "Win",
 		label = "Winner",
 		volume = 0.6,

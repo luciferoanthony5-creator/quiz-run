@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 local Config =
 	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript)
 local Flag = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Flag") :: ModuleScript)
+local Kit = require(script.Parent.Kit)
 local Obstacles = require(script.Parent.Obstacles)
 local Parts = require(script.Parent.Parts)
 local Questions = require(script.Parent.Questions)
@@ -20,7 +21,7 @@ local INK = Color3.fromRGB(30, 26, 60)
 local WHITE = Color3.new(1, 1, 1)
 local GATE_HEIGHT = 15
 local DROP_SECONDS = 1 -- finished well before the next reset puts the floors back
-local SEED = 20261223 -- the same course every time
+local SEED = 20261223 -- the same scenery every time; the parkour changes every race
 
 type Bay = { floor: BasePart, gate: BasePart, answers: { TextLabel } }
 type Board = { prompt: TextLabel, flag: Frame }
@@ -28,7 +29,7 @@ type Stage = {
 	bays: { Bay },
 	walls: { BasePart }, -- close around the bays when time runs out
 	board: Board?,
-	parkour: Obstacles.Built,
+	parkour: Obstacles.Built?, -- built anew for every race
 }
 
 local Course = {}
@@ -70,26 +71,13 @@ local function setGate(gate: BasePart, closed: boolean, clear: boolean?)
 	gate.Transparency = if not closed then 1 elseif clear then 0.88 else 0.45
 end
 
-local function buildBays(
-	parent: Instance,
-	stage: number,
-	theme: Config.Theme,
-	parkour: Obstacles.Built
-): Stage
-	local made: Stage = { bays = {}, walls = {}, board = nil, parkour = parkour }
+local function buildBays(parent: Instance, stage: number, theme: Config.Theme): Stage
+	local made: Stage = { bays = {}, walls = {}, board = nil, parkour = nil }
 	local length = Config.BaysTo - Config.BaysFrom
 	local middle = (Config.BaysFrom + Config.BaysTo) / 2
 	for bay = 1, 4 do
 		local x, color = Config.bayX(bay), Config.BayColors[bay]
-		local floor = Parts.island(
-			parkour.floors[bay],
-			stage,
-			x,
-			Config.BaysFrom,
-			Config.BaysTo,
-			color,
-			theme
-		)
+		local floor = Parts.island(parent, stage, x, Config.BaysFrom, Config.BaysTo, color, theme)
 		floor.Name = "Bay" .. Config.Letters[bay]
 		local letter = text(
 			face(floor, Enum.NormalId.Top),
@@ -221,13 +209,18 @@ local function buildFinish(parent: Instance, stage: number)
 	local podium = Parts.block(
 		parent,
 		Vector3.new(12, 5, 12),
-		Config.at(stage, 0, 2.5, 171),
+		Config.at(stage, 0, 2.5, Config.PodiumAt),
 		Config.BayColors[4]
 	)
 	podium.Name = "Podium"
-	Parts.block(parent, Vector3.new(18, 2, 18), Config.at(stage, 0, 1, 171), WHITE)
+	Parts.block(parent, Vector3.new(18, 2, 18), Config.at(stage, 0, 1, Config.PodiumAt), WHITE)
 
-	local source = Parts.prop(parent, Vector3.new(60, 1, 40), Config.at(stage, 0, 42, 165), WHITE)
+	local source = Parts.prop(
+		parent,
+		Vector3.new(60, 1, 40),
+		Config.at(stage, 0, 42, Config.PodiumAt - 6),
+		WHITE
+	)
 	source.Transparency = 1
 	confetti = Instance.new("ParticleEmitter")
 	confetti.Enabled = false
@@ -317,24 +310,32 @@ end
 function Course.build()
 	root.Name = "Course"
 	root.Parent = Workspace
-	local random = Random.new(SEED)
 	local last = Config.Stages
 	for stage = 1, last do
 		local folder = Instance.new("Folder")
 		folder.Name = "Stage" .. stage
 		folder.Parent = root
 		local theme = Config.theme(stage)
-		Parts.ground(folder, stage, Config.CourseWidth, 0, Config.ParkourFrom, theme)
+		Parts.ground(folder, stage, Config.CourseWidth, 0, Config.SegmentStarts[1], theme)
+		for index = 2, #Config.SegmentStarts do
+			Parts.ground(
+				folder,
+				stage,
+				44,
+				Config.Checkpoints[index],
+				Config.SegmentStarts[index],
+				theme
+			)
+		end
+		Parts.ground(folder, stage, Config.CourseWidth, Config.ForkFrom, Config.LanesFrom, theme)
 		local landing = if stage < last then Config.BaysTo - 0.5 else Config.BaysFrom
 		Parts.ground(folder, stage, Config.CourseWidth, landing, Config.StageLength, theme)
-		local parkour = Obstacles.build(folder, stage, theme, random)
 		if stage < last then
-			stages[stage] = buildBays(folder, stage, theme, parkour)
+			stages[stage] = buildBays(folder, stage, theme)
 		else
-			stages[stage] = { bays = {}, walls = {}, board = nil, parkour = parkour }
+			stages[stage] = { bays = {}, walls = {}, board = nil, parkour = nil }
 			buildFinish(folder, stage)
 		end
-		Scenery.build(folder, stage, theme, random)
 	end
 
 	-- Ground behind the start line, and invisible walls along the course.
@@ -380,6 +381,15 @@ function Course.build()
 			Course.ghost(player.Character)
 		end
 	end
+	-- The models take a few seconds to arrive; the lobby does not wait for them.
+	task.spawn(function()
+		Kit.load()
+		local random = Random.new(SEED)
+		for stage = 1, last do
+			local folder = root:FindFirstChild("Stage" .. stage) :: Folder
+			Scenery.build(folder, stage, Config.theme(stage), random)
+		end
+	end)
 	Players.PlayerAdded:Connect(added)
 	for _, player in Players:GetPlayers() do
 		added(player)
@@ -400,15 +410,26 @@ function Course.ghost(model: Model)
 	model.DescendantAdded:Connect(set)
 end
 
--- Closes every gate and clears every sign, ready for a new race.
-function Course.reset()
+-- Lays new parkour, closes every gate and clears every sign, ready for a new race. The same
+-- `seed` gives the same parkour.
+function Course.reset(seed: number?)
+	local random = if seed then Random.new(seed) else Random.new()
 	confetti.Enabled = false
 	setGate(startGate, true, true)
 	for _, restore in undo do
 		restore()
 	end
 	table.clear(undo)
-	for _, stage in stages do
+	for number, stage in stages do
+		local home = root:FindFirstChild("Stage" .. number) :: Folder
+		local old = home:FindFirstChild("Parkour")
+		if old then
+			old:Destroy()
+		end
+		local folder = Instance.new("Folder")
+		folder.Name = "Parkour"
+		stage.parkour = Obstacles.build(folder, number, Config.theme(number), random)
+		folder.Parent = home
 		for index, bay in stage.bays do
 			for _, answer in bay.answers do
 				answer.Text = Config.Letters[index]
@@ -473,15 +494,19 @@ function Course.reveal(stage: number, answer: number, mercy: boolean): Obstacles
 	local one = stages[stage]
 	change(one.bays[answer].floor, Config.RightColor, true)
 	setGate(one.bays[answer].gate, false)
-	local fate = one.parkour.fate
-	for bay, floor in one.parkour.floors do
+	local parkour = one.parkour :: Obstacles.Built
+	local fate = parkour.fate
+	for bay, floor in parkour.floors do
 		if bay == answer or mercy then
 			continue
 		end
-		for _, part in floor:GetChildren() do
+		local parts = floor:GetDescendants()
+		table.insert(parts, one.bays[bay].floor)
+		for _, part in parts do
 			if not part:IsA("BasePart") then
 				continue
 			end
+			part:RemoveTag(Config.CrumbleTag)
 			change(part, Config.WrongColor, fate == "Burn")
 			if fate == "Drop" then
 				part.CanCollide = false
@@ -496,10 +521,15 @@ function Course.reveal(stage: number, answer: number, mercy: boolean): Obstacles
 	return fate
 end
 
--- A bot's way through a stage: a random shared lane, then the lane of `bay` if it has one.
+-- A bot's way through a stage: one lane of every regular segment, picked at random, then the
+-- lane of `bay` if it has one.
 function Course.route(stage: number, bay: number): { Obstacles.Step }
-	local parkour = stages[stage].parkour
-	local steps = table.clone(parkour.shared[math.random(1, #parkour.shared)])
+	local parkour = stages[stage].parkour :: Obstacles.Built
+	local steps: { Obstacles.Step } = {}
+	for _, lanes in parkour.shared do
+		local lane = lanes[math.random(1, #lanes)]
+		table.move(lane, 1, #lane, #steps + 1, steps)
+	end
 	local lane = parkour.answers[bay]
 	if lane then
 		table.move(lane, 1, #lane, #steps + 1, steps)
@@ -521,10 +551,20 @@ function Course.startSpot(stage: number, index: number): CFrame
 	return CFrame.new(Config.at(stage, (column - 4.5) * 5, 4, 5 - row * 3))
 end
 
+-- Where a racer who fell comes back: on the ground of the checkpoint, near where they were.
+function Course.checkpointSpot(stage: number, checkpoint: number, x: number): CFrame
+	if checkpoint == 1 then
+		return Course.startSpot(stage, math.random(1, 10))
+	end
+	local forward = Config.Checkpoints[checkpoint] + 3
+	return CFrame.new(Config.at(stage, math.clamp(x, -18, 18), 4, forward))
+end
+
 -- Starts the confetti. Returns where the winner stands, facing back down the course.
 function Course.celebrate(): CFrame
 	confetti.Enabled = true
-	return CFrame.new(Config.at(Config.Stages, 0, 9, 171)) * CFrame.Angles(0, math.pi, 0)
+	return CFrame.new(Config.at(Config.Stages, 0, 9, Config.PodiumAt))
+		* CFrame.Angles(0, math.pi, 0)
 end
 
 function Course.lobbySpot(): CFrame

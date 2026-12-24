@@ -5,30 +5,38 @@
 const fs = require("fs"), path = require("path"), os = require("os");
 const { execFileSync } = require("child_process");
 const root = path.join(__dirname, "..");
-const bridge = process.env.STUDIO_BRIDGE || path.join(root, "..", "roblox-dev", "scripts", "studio-mcp.js");
+const bridge = process.env.STUDIO_BRIDGE || path.join(root, "..", "scrap", "scripts", "studio-mcp.js");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "imp-"));
 const studio_id = process.env.STUDIO_ID;
 if (!studio_id) throw new Error("set STUDIO_ID to the Studio that has this game open");
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 function run(tool, args) {
 	const f = path.join(tmp, "a.json");
 	fs.writeFileSync(f, JSON.stringify({ studio_id, ...args }));
-	return execFileSync("node", [bridge, "call", tool, f], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }).trim();
+	// A fresh bridge can miss a Studio for a moment, more so with several open.
+	for (let attempt = 0; ; attempt++) {
+		const out = execFileSync("node", [bridge, "call", tool, f], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }).trim();
+		if (attempt === 8 || !/^No Roblox Studio instances/.test(out)) return out;
+		sleep(700);
+	}
 }
 const lua = (code) => run("execute_luau", { datamodel_type: "Edit", code });
 const json = (s) => { if (!s.includes("{")) throw new Error(s); return JSON.parse(s.slice(s.indexOf("{"))); };
-const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const userId = lua('return tostring(game:GetService("StudioService"):GetUserId())').match(/\d+/)[0];
-const request = JSON.stringify({ assetType: "Model", displayName: "last_one_standing_valley", description: "Last One Standing scenery kit", creationContext: { creator: { userId } } });
-let op = json(run("open_cloud_invoke", { endpoint: "/assets/v1/assets", method: "POST", scopes: ["asset:read", "asset:write"], body: JSON.stringify({ request }), files: [{ name: "fileContent", path: path.join(root, "assets", "export", "valley.fbx"), contentType: "model/fbx" }] }));
-for (let i = 0; i < 25 && !op.done; i++) {
-	sleep(2000);
-	op = json(run("open_cloud_invoke", { endpoint: "/assets/v1/" + op.path, method: "GET", scopes: ["asset:read"] }));
+function upload() {
+	const userId = lua('return tostring(game:GetService("StudioService"):GetUserId())').match(/\d+/)[0];
+	const request = JSON.stringify({ assetType: "Model", displayName: "last_one_standing_valley", description: "Last One Standing scenery kit", creationContext: { creator: { userId } } });
+	let op = json(run("open_cloud_invoke", { endpoint: "/assets/v1/assets", method: "POST", scopes: ["asset:read", "asset:write"], body: JSON.stringify({ request }), files: [{ name: "fileContent", path: path.join(root, "assets", "export", "valley.fbx"), contentType: "model/fbx" }] }));
+	for (let i = 0; i < 25 && !op.done; i++) {
+		sleep(2000);
+		op = json(run("open_cloud_invoke", { endpoint: "/assets/v1/" + op.path, method: "GET", scopes: ["asset:read"] }));
+	}
+	if (!op.done || !op.response) throw new Error("upload failed: " + JSON.stringify(op));
+	return op.response.assetId;
 }
-if (!op.done || !op.response) throw new Error("upload failed: " + JSON.stringify(op));
-const assetId = op.response.assetId;
+// ASSET_ID reads a model that is already uploaded instead of uploading it again.
+const assetId = process.env.ASSET_ID || upload();
 console.log("model asset", assetId);
-run("insert_asset", { assetId, assetName: "Import_valley", assetType: "Model", parentPath: "game.ReplicatedStorage" });
-const found = json(lua(`local m = game.ReplicatedStorage:FindFirstChild("Import_valley")
+const found = json(lua(`local m = game:GetService("InsertService"):LoadAsset(${assetId})
 local out = {}
 for _, p in m:GetDescendants() do if p:IsA("MeshPart") then out[p.Name] = { id = p.MeshId, size = { p.Size.X, p.Size.Y, p.Size.Z } } end end
 m:Destroy()

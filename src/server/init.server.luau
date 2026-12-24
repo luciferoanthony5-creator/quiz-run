@@ -8,6 +8,8 @@ end
 
 local Course = require(script.Course)
 local RoundService = require(script.RoundService)
+local Volumes = require(script.Volumes)
 
+Volumes.start()
 Course.build()
 RoundService.start()

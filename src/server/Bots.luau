@@ -3,7 +3,6 @@
 -- they run the parkour and are judged by the bay they stand in.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local Config =
@@ -37,6 +36,30 @@ local function animate(humanoid: Humanoid)
 	end)
 end
 
+-- Players get this from their own game; see client/Runner.luau.
+local function boostOnPads(model: Model, humanoid: Humanoid)
+	local boosts = 0
+	local function touched(other: BasePart)
+		if not other:HasTag(Config.BoostTag) then
+			return
+		end
+		boosts += 1
+		local mine = boosts
+		humanoid.WalkSpeed = Config.BoostSpeed
+		task.delay(Config.BoostSeconds, function()
+			if boosts == mine then
+				humanoid.WalkSpeed = Config.RunSpeed
+			end
+		end)
+	end
+	for _, name in { "LeftFoot", "RightFoot", "LeftLowerLeg", "RightLowerLeg" } do
+		local limb = model:FindFirstChild(name)
+		if limb and limb:IsA("BasePart") then
+			limb.Touched:Connect(touched)
+		end
+	end
+end
+
 -- Makes a bot at `at`. Returns nil if Roblox could not build the character.
 function Bots.create(index: number, at: CFrame): Model?
 	local description = Instance.new("HumanoidDescription")
@@ -59,15 +82,26 @@ function Bots.create(index: number, at: CFrame): Model?
 	model.Parent = Workspace
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	humanoid.DisplayName = model.Name
-	humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed
+	humanoid.WalkSpeed = Config.RunSpeed
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	root:SetNetworkOwner(nil)
 	animate(humanoid)
+	boostOnPads(model, humanoid)
 	return model
 end
 
--- Runs a bot down a stage: along `lane`, then on to `target`. It starts
--- again from the top after a fall, and stops when `mayRun` turns false.
+-- The first step that lies ahead of a position.
+local function nextStep(steps: { Obstacles.Step }, position: Vector3): number
+	for index, step in steps do
+		if Config.distance(step.to) > Config.distance(position) then
+			return index
+		end
+	end
+	return #steps
+end
+
+-- Runs a bot down a stage: along `lane`, then on to `target`. After a fall it picks the lane up
+-- again from where it was put, and it stops when `mayRun` turns false.
 function Bots.run(model: Model, lane: { Obstacles.Step }, target: Vector3, mayRun: () -> boolean)
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	local root = model:FindFirstChild("HumanoidRootPart")
@@ -82,10 +116,19 @@ function Bots.run(model: Model, lane: { Obstacles.Step }, target: Vector3, mayRu
 		local index = 1
 		while index <= #steps and mayRun() and humanoid.Health > 0 do
 			local step = steps[index]
+			while step.ready and not step.ready() and mayRun() and humanoid.Health > 0 do
+				task.wait()
+			end
 			local began = os.clock()
 			local arrived = false
 			local jumped = false
+			local before = root.Position
 			while mayRun() and humanoid.Health > 0 do
+				-- Sent back by a fall or a hot part.
+				if (root.Position - before).Magnitude > 8 then
+					break
+				end
+				before = root.Position
 				humanoid:MoveTo(step.to)
 				local offset = step.to - root.Position
 				local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
@@ -95,19 +138,23 @@ function Bots.run(model: Model, lane: { Obstacles.Step }, target: Vector3, mayRu
 					jumped = not grounded
 				end
 				local landed = not step.jump or (jumped and grounded)
-				if Vector3.new(offset.X, 0, offset.Z).Magnitude < 1.5 and landed then
+				-- After a jump, close is enough: stopping would cost the run-up for the next one.
+				local near = if step.jump then 3 else 1.5
+				if Vector3.new(offset.X, 0, offset.Z).Magnitude < near and landed then
 					arrived = true
 					break
 				end
 				-- Sent back after a fall, or stuck.
-				if -offset.Z > 45 or offset.Z < -45 or os.clock() - began > 5 then
+				if math.abs(offset.Z) > 34 or os.clock() - began > 3 then
 					break
 				end
 				task.wait()
 			end
-			index = if arrived then index + 1 else 1
-			if not arrived then
+			if arrived then
+				index += 1
+			else
 				task.wait(0.2)
+				index = nextStep(steps, root.Position)
 			end
 		end
 	end)

@@ -12,6 +12,19 @@ local FADE = TweenInfo.new(1)
 
 local Audio = {}
 
+-- What the volume sliders control.
+export type Mix = "Music" | "Effects"
+local groups: { [Mix]: SoundGroup } = {}
+for _, mix: Mix in { "Music" :: Mix, "Effects" :: Mix } do
+	local group = Instance.new("SoundGroup")
+	group.Name = mix
+	group.Volume = 1
+	group.Parent = SoundService
+	groups[mix] = group
+end
+local volumeChanged = Instance.new("BindableEvent")
+Audio.changed = volumeChanged.Event
+
 local playing: { [string]: Sound } = {}
 local track: string? = nil
 
@@ -21,12 +34,22 @@ local function make(slot: Sounds.Slot): Sound
 	sound.SoundId = `rbxassetid://{slot.options[slot.pick].id}`
 	sound.Volume = slot.volume
 	sound.Looped = slot.music == true
+	sound.SoundGroup = groups[if slot.music then "Music" else "Effects"]
 	sound.Parent = SoundService
 	return sound
 end
 
 for _, slot in Sounds do
 	playing[slot.name] = make(slot)
+end
+
+function Audio.volume(mix: Mix): number
+	return groups[mix].Volume
+end
+
+function Audio.setVolume(mix: Mix, volume: number)
+	groups[mix].Volume = volume
+	volumeChanged:Fire()
 end
 
 function Audio.play(name: string)

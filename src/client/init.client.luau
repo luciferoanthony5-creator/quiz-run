@@ -11,8 +11,10 @@ local Config =
 	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript)
 local Audio = require(script.Audio)
 local Hud = require(script.Hud)
+local Runner = require(script.Runner)
 local Sky = require(script.Sky)
 local SoundBoard = require(script.SoundBoard)
+local VolumePanel = require(script.VolumePanel)
 
 local RACER_TAG = "Racer"
 local TICKING_FROM = 5
@@ -169,12 +171,15 @@ state.AttributeChanged:Connect(queue)
 player:GetAttributeChangedSignal("Standing"):Connect(queue)
 render()
 
+Runner.start()
+VolumePanel.start()
 SoundBoard.start()
 
 local lastSecond = 0
 local wasFalling = false
 RunService.RenderStepped:Connect(function(elapsed)
 	Sky.update(elapsed)
+	Runner.update(elapsed)
 	updateSpectating()
 
 	local phase = read("Phase")

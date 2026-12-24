@@ -71,7 +71,7 @@
         }
       },
       "$properties": {
-        "CharacterWalkSpeed": 20
+        "CharacterWalkSpeed": 28
       }
     }
   }

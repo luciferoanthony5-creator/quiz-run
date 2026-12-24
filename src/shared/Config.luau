@@ -12,14 +12,21 @@ Config.WinnerSeconds = 10
 Config.EveryoneInSeconds = 3 -- the clock drops to this once everyone is in a bay
 
 -- Time to run a stage and answer starts at the first number and shrinks per question.
-Config.AnswerSecondsFirst = 28
+Config.AnswerSecondsFirst = 30
 Config.AnswerSecondsStep = 1
-Config.AnswerSecondsLeast = 20
+Config.AnswerSecondsLeast = 24
 
 Config.MediumFromQuestion = 4
 Config.HardFromQuestion = 7
--- From this stage on the parkour is narrower and the gaps are longer.
-Config.HardParkourFromStage = 6
+
+-- Running. A boost pad raises the speed for a moment.
+Config.RunSpeed = 28
+Config.BoostSpeed = 46
+Config.BoostSeconds = 0.9
+Config.BoostTag = "Boost"
+Config.CrumbleTag = "Crumble"
+Config.CrumbleSeconds = 0.45 -- from the first step on a cracked tile until it falls
+Config.CrumbleBackSeconds = 3
 
 -- Bots fill a round up to this many racers. At 2, only a player on their own gets one. Set
 -- to 0 to turn bots off; a round then needs two players.
@@ -27,25 +34,26 @@ Config.FillWithBotsTo = 2
 -- Chance that a bot knows the answer, by question difficulty.
 Config.BotAccuracy = { 0.88, 0.75, 0.6 }
 
--- Course. Racers start at the origin and run along -Z. Every stage is two
--- stretches of regular parkour, then the question section built into it: a fork into four
--- parkour lanes side by side, one for each answer, each ending in its bay. The last stage is
--- regular parkour all the way to the finish line.
+-- Course. Racers start at the origin and run along -Z. Every stage is a race of three regular
+-- parkour segments to the next question: a fork into four parkour lanes side by side, one for
+-- each answer, each ending in its bay. The last stage is parkour all the way to the finish.
 Config.Stages = 10
-Config.StageLength = 180
+Config.StageLength = 250
 Config.FloorY = 50
-Config.CatchY = 38 -- a racer below this fell and goes back to the start of the stage
+Config.CatchY = 38 -- a racer below this fell and goes back to the last checkpoint
 Config.CourseWidth = 60
-Config.ParkourFrom = 16
-Config.SegmentLength = 30
-Config.RestFrom = 46
-Config.SecondFrom = 56
-Config.ForkFrom = 86
-Config.LanesFrom = 106
-Config.BaysFrom = 136
-Config.BaysTo = 172
+Config.SegmentStarts = { 16, 66, 116 }
+Config.SegmentLength = 40
+Config.ForkFrom = 156
+Config.LanesFrom = 176
+Config.LaneLength = 30
+Config.BaysFrom = 206
+Config.BaysTo = 242
 Config.BayWidth = 15
-Config.FinishAt = 155
+Config.FinishAt = 216
+Config.PodiumAt = 236
+-- Where a stage's solid ground begins. Reaching one makes it the checkpoint.
+Config.Checkpoints = { 0, 56, 106, 156 }
 Config.LobbyPosition = Vector3.new(0, 66, 58)
 
 -- Quizzes the lobby votes on, by standing on a pad. Each id names a module in
@@ -86,6 +94,7 @@ export type Theme = {
 	accent: Color3, -- flowers and trims
 	haze: Color3,
 	tint: Color3,
+	clock: number, -- time of day
 }
 
 local rgb = Color3.fromRGB
@@ -102,6 +111,7 @@ Config.Themes = {
 		accent = rgb(255, 128, 160),
 		haze = rgb(255, 226, 180),
 		tint = rgb(255, 255, 250),
+		clock = 14.2,
 	},
 	{
 		name = "Desert",
@@ -114,6 +124,7 @@ Config.Themes = {
 		accent = rgb(48, 176, 190),
 		haze = rgb(255, 214, 150),
 		tint = rgb(255, 250, 240),
+		clock = 15.5,
 	},
 	{
 		name = "Blossom",
@@ -126,6 +137,7 @@ Config.Themes = {
 		accent = rgb(222, 52, 62),
 		haze = rgb(255, 214, 224),
 		tint = rgb(255, 248, 252),
+		clock = 10,
 	},
 	{
 		name = "Snow",
@@ -138,6 +150,7 @@ Config.Themes = {
 		accent = rgb(220, 52, 58),
 		haze = rgb(226, 234, 255),
 		tint = rgb(246, 250, 255),
+		clock = 12.5,
 	},
 	{
 		name = "Twilight",
@@ -150,6 +163,7 @@ Config.Themes = {
 		accent = rgb(255, 196, 60),
 		haze = rgb(196, 120, 220),
 		tint = rgb(236, 206, 255),
+		clock = 19,
 	},
 } :: { Theme }
 
@@ -169,6 +183,11 @@ end
 
 function Config.bayX(bay: number): number
 	return (bay - 2.5) * Config.BayWidth
+end
+
+-- How hard a stage's parkour is, up to 1 in the last stage.
+function Config.hardness(stage: number): number
+	return 0.15 + 0.85 * (stage - 1) / (Config.Stages - 1)
 end
 
 -- Distance of the finish line from the start.

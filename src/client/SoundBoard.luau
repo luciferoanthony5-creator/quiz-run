@@ -55,10 +55,11 @@ function SoundBoard.start()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "SoundBoard"
 	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 10
+	gui.DisplayOrder = 4 -- behind the volume panel
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	local toggle = button(gui, 12, 70, 110, 38, "Sounds")
+	toggle.Position = UDim2.new(0, 12, 0.3, 60) -- under the volume button
 	Kit.outline(toggle, 3)
 	local panel = Kit.frame(gui, 12, 116, 700, #Sounds * ROW + 14)
 	panel.BackgroundTransparency = 0.05

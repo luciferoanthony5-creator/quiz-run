@@ -24,6 +24,8 @@ type Racer = {
 	model: Model,
 	humanoid: Humanoid,
 	root: BasePart,
+	stage: number, -- of the checkpoint
+	checkpoint: number, -- index into Config.Checkpoints
 }
 
 local RoundService = {}
@@ -80,19 +82,35 @@ local function put(one: Racer, at: CFrame)
 	one.root.AssemblyLinearVelocity = Vector3.zero
 end
 
-local function backToStageStart(one: Racer)
-	put(one, Course.startSpot(stageNow, math.random(1, 10)))
+-- Remembers the last solid ground a racer reached in this stage.
+local function noteCheckpoint(one: Racer)
+	if one.stage ~= stageNow then
+		one.stage, one.checkpoint = stageNow, 1
+	end
+	local position = one.root.Position
+	local forward = Config.distance(position) - (stageNow - 1) * Config.StageLength
+	local following = Config.Checkpoints[one.checkpoint + 1]
+	if following and forward > following + 0.5 and position.Y > Config.FloorY + 1 then
+		one.checkpoint += 1
+	end
+end
+
+local function backToCheckpoint(one: Racer)
+	noteCheckpoint(one)
+	put(one, Course.checkpointSpot(stageNow, one.checkpoint, one.root.Position.X))
 end
 
 -- Waits while keeping the standing list honest: whoever left or died is out, and whoever
--- fell goes back to the start of the stage. Ends early when `eachTick` returns true.
+-- fell goes back to their last checkpoint. Ends early when `eachTick` returns true.
 local function waitFor(seconds: number, eachTick: (() -> boolean)?)
 	local ends = os.clock() + seconds
 	while os.clock() < ends do
 		keep(present)
 		for _, one in standing do
 			if one.root.Position.Y < Config.CatchY then
-				backToStageStart(one)
+				backToCheckpoint(one)
+			else
+				noteCheckpoint(one)
 			end
 		end
 		if eachTick and eachTick() then
@@ -109,7 +127,15 @@ local function enter(model: Model, player: Player?, name: string)
 	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
 		return
 	end
-	local one = { name = name, player = player, model = model, humanoid = humanoid, root = root }
+	local one: Racer = {
+		name = name,
+		player = player,
+		model = model,
+		humanoid = humanoid,
+		root = root,
+		stage = 1,
+		checkpoint = 1,
+	}
 	table.insert(standing, one)
 	put(one, Course.startSpot(1, #standing))
 	model:AddTag(RACER_TAG)
@@ -437,18 +463,28 @@ local function welcome(player: Player)
 	stats.Parent = player
 end
 
--- Hot bars send a racer back to the start of the stage.
+-- Hot parts send a racer back to their checkpoint. They come and go with each race's parkour.
 local function watchHotParts()
-	for _, part in CollectionService:GetTagged(Obstacles.HotTag) do
+	local function watchOne(part: Instance)
 		(part :: BasePart).Touched:Connect(function(hit)
 			for _, one in standing do
 				if hit:IsDescendantOf(one.model) then
-					backToStageStart(one)
+					backToCheckpoint(one)
 					return
 				end
 			end
 		end)
 	end
+	CollectionService:GetInstanceAddedSignal(Obstacles.HotTag):Connect(watchOne)
+	for _, part in CollectionService:GetTagged(Obstacles.HotTag) do
+		watchOne(part)
+	end
+	task.spawn(function()
+		while true do
+			Obstacles.stepPulses()
+			task.wait(TICK)
+		end
+	end)
 end
 
 function RoundService.start()
