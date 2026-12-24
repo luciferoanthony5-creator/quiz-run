@@ -9,6 +9,8 @@ local Workspace = game:GetService("Workspace")
 
 local Config =
 	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript)
+local Track =
+	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Track") :: ModuleScript)
 local Audio = require(script.Audio)
 local Hud = require(script.Hud)
 local Runner = require(script.Runner)
@@ -211,9 +213,9 @@ RunService.RenderStepped:Connect(function(elapsed)
 		local root = rootOf(model)
 		if root then
 			if model == player.Character then
-				mine = Config.distance(root.Position)
+				mine = Track.distance(root.Position)
 			else
-				table.insert(others, Config.distance(root.Position))
+				table.insert(others, Track.distance(root.Position))
 			end
 		end
 	end

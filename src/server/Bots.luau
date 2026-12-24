@@ -90,14 +90,16 @@ function Bots.create(index: number, at: CFrame): Model?
 	return model
 end
 
--- The first step that lies ahead of a position.
-local function nextStep(steps: { Obstacles.Step }, position: Vector3): number
+-- The step nearest to a position.
+local function nearestStep(steps: { Obstacles.Step }, position: Vector3): number
+	local best, nearest = 1, math.huge
 	for index, step in steps do
-		if Config.distance(step.to) > Config.distance(position) then
-			return index
+		local away = (step.to - position).Magnitude
+		if away < nearest then
+			best, nearest = index, away
 		end
 	end
-	return #steps
+	return best
 end
 
 -- Runs a bot down a stage: along `lane`, then on to `target`. After a fall it picks the lane up
@@ -145,7 +147,7 @@ function Bots.run(model: Model, lane: { Obstacles.Step }, target: Vector3, mayRu
 					break
 				end
 				-- Sent back after a fall, or stuck.
-				if math.abs(offset.Z) > 34 or os.clock() - began > 3 then
+				if offset.Magnitude > 70 or os.clock() - began > 3 then
 					break
 				end
 				task.wait()
@@ -154,7 +156,7 @@ function Bots.run(model: Model, lane: { Obstacles.Step }, target: Vector3, mayRu
 				index += 1
 			else
 				task.wait(0.2)
-				index = nextStep(steps, root.Position)
+				index = nearestStep(steps, root.Position)
 			end
 		end
 	end)

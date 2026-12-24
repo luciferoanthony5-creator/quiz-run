@@ -9,6 +9,8 @@ local Workspace = game:GetService("Workspace")
 
 local Config =
 	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript)
+local Track =
+	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Track") :: ModuleScript)
 local Flag = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Flag") :: ModuleScript)
 local Kit = require(script.Parent.Kit)
 local Obstacles = require(script.Parent.Obstacles)
@@ -91,7 +93,7 @@ local function buildBays(parent: Instance, stage: number, theme: Config.Theme): 
 		local gate = Parts.block(
 			parent,
 			Vector3.new(Config.BayWidth, GATE_HEIGHT, 1),
-			Config.at(stage, x, GATE_HEIGHT / 2, Config.BaysTo),
+			Track.frame(stage, x, GATE_HEIGHT / 2, Config.BaysTo),
 			color
 		)
 		gate.Name = "Gate"
@@ -103,7 +105,7 @@ local function buildBays(parent: Instance, stage: number, theme: Config.Theme): 
 			local sign = Parts.block(
 				parent,
 				Vector3.new(Config.BayWidth - 0.6, 6, 1.4),
-				Config.at(stage, x, spot[1], spot[2]),
+				Track.frame(stage, x, spot[1], spot[2]),
 				color
 			)
 			sign.Name = "Sign"
@@ -126,7 +128,7 @@ local function buildBays(parent: Instance, stage: number, theme: Config.Theme): 
 		local wall = Parts.block(
 			parent,
 			Vector3.new(1, GATE_HEIGHT, length),
-			Config.at(stage, (divider - 2) * Config.BayWidth, GATE_HEIGHT / 2, middle),
+			Track.frame(stage, (divider - 2) * Config.BayWidth, GATE_HEIGHT / 2, middle),
 			WHITE
 		)
 		wall.Name = "Divider"
@@ -136,7 +138,7 @@ local function buildBays(parent: Instance, stage: number, theme: Config.Theme): 
 	local back = Parts.block(
 		parent,
 		Vector3.new(Config.CourseWidth + 2, GATE_HEIGHT, 1),
-		Config.at(stage, 0, GATE_HEIGHT / 2, Config.BaysFrom),
+		Track.frame(stage, 0, GATE_HEIGHT / 2, Config.BaysFrom),
 		WHITE
 	)
 	back.Name = "BackGate"
@@ -146,21 +148,21 @@ local function buildBays(parent: Instance, stage: number, theme: Config.Theme): 
 	local board = Parts.block(
 		parent,
 		Vector3.new(Config.CourseWidth + 6, 11, 2),
-		Config.at(stage, 0, GATE_HEIGHT + 12.5, Config.BaysTo),
+		Track.frame(stage, 0, GATE_HEIGHT + 12.5, Config.BaysTo),
 		INK
 	)
 	board.Name = "QuestionBoard"
 	Parts.prop(
 		parent,
 		Vector3.new(Config.CourseWidth + 9, 14, 1),
-		Config.at(stage, 0, GATE_HEIGHT + 12.5, Config.BaysTo + 0.8),
+		Track.frame(stage, 0, GATE_HEIGHT + 12.5, Config.BaysTo + 0.8),
 		theme.accent
 	)
 	for _, side in { -1, 1 } do
 		Parts.prop(
 			parent,
 			Vector3.new(4, GATE_HEIGHT + 20, 4),
-			Config.at(
+			Track.frame(
 				stage,
 				side * (Config.CourseWidth / 2 + 3),
 				(GATE_HEIGHT + 20) / 2,
@@ -189,7 +191,7 @@ local function buildFinish(parent: Instance, stage: number)
 			Parts.prop(
 				parent,
 				Vector3.new(5, 0.3, 4),
-				Config.at(stage, (column - 5.5) * 5, 0.05, Config.FinishAt - 2 + row * 4),
+				Track.frame(stage, (column - 5.5) * 5, 0.05, Config.FinishAt - 2 + row * 4),
 				color
 			)
 		end
@@ -197,11 +199,11 @@ local function buildFinish(parent: Instance, stage: number)
 	for index = 0, 11 do
 		-- A rainbow arch over the line.
 		local angle = math.rad(7.5 + index * 15)
-		local at = Config.at(stage, math.cos(angle) * 31, math.sin(angle) * 31, Config.FinishAt)
+		local at = Track.frame(stage, math.cos(angle) * 31, math.sin(angle) * 31, Config.FinishAt)
 		local arch = Parts.prop(
 			parent,
 			Vector3.new(4, 9, 4),
-			CFrame.new(at) * CFrame.Angles(0, 0, angle),
+			at * CFrame.Angles(0, 0, angle),
 			Color3.fromHSV(index / 12, 0.7, 1)
 		)
 		arch.Material = Enum.Material.Neon
@@ -209,16 +211,16 @@ local function buildFinish(parent: Instance, stage: number)
 	local podium = Parts.block(
 		parent,
 		Vector3.new(12, 5, 12),
-		Config.at(stage, 0, 2.5, Config.PodiumAt),
+		Track.frame(stage, 0, 2.5, Config.PodiumAt),
 		Config.BayColors[4]
 	)
 	podium.Name = "Podium"
-	Parts.block(parent, Vector3.new(18, 2, 18), Config.at(stage, 0, 1, Config.PodiumAt), WHITE)
+	Parts.block(parent, Vector3.new(18, 2, 18), Track.frame(stage, 0, 1, Config.PodiumAt), WHITE)
 
 	local source = Parts.prop(
 		parent,
 		Vector3.new(60, 1, 40),
-		Config.at(stage, 0, 42, Config.PodiumAt - 6),
+		Track.frame(stage, 0, 42, Config.PodiumAt - 6),
 		WHITE
 	)
 	source.Transparency = 1
@@ -338,39 +340,35 @@ function Course.build()
 		end
 	end
 
-	-- Ground behind the start line, and invisible walls along the course.
+	-- Ground behind the start line.
 	Parts.ground(root, 1, Config.CourseWidth, -16, 0, Config.Themes[1])
 	startGate = Parts.block(
 		root,
 		Vector3.new(Config.CourseWidth, 14, 1),
-		Config.at(1, 0, 7, 8),
+		Track.frame(1, 0, 7, 8),
 		Config.BayColors[4]
 	)
 	startGate.Name = "StartGate"
 	startGate.Material = Enum.Material.Glass
-	-- One wall a stage: a part cannot be longer than 2048 studs.
-	for stage = 1, last do
-		for _, side in { -1, 1 } do
-			local wall = Parts.block(
-				root,
-				Vector3.new(1, 90, Config.StageLength + 40),
-				Config.at(stage, side * (Config.CourseWidth / 2 + 0.5), 30, Config.StageLength / 2),
-				WHITE
-			)
-			wall.Name = "SideWall"
-			wall.Transparency = 1
-		end
-	end
-	for _, forward in { -16.5, (last - 1) * Config.StageLength + Config.StageLength + 0.5 } do
+	-- Nobody walks around the start gate.
+	for _, side in { -1, 1 } do
 		local wall = Parts.block(
 			root,
-			Vector3.new(Config.CourseWidth, 90, 1),
-			Config.at(1, 0, 30, forward),
+			Vector3.new(1, 90, 26),
+			Track.frame(1, side * (Config.CourseWidth / 2 + 0.5), 30, -4),
 			WHITE
 		)
-		wall.Name = "EndWall"
+		wall.Name = "SideWall"
 		wall.Transparency = 1
 	end
+	local wall = Parts.block(
+		root,
+		Vector3.new(Config.CourseWidth, 90, 1),
+		Track.frame(1, 0, 30, -16.5),
+		WHITE
+	)
+	wall.Name = "EndWall"
+	wall.Transparency = 1
 	buildLobby()
 
 	PhysicsService:RegisterCollisionGroup("Racers")
@@ -548,23 +546,24 @@ end
 function Course.startSpot(stage: number, index: number): CFrame
 	local column = (index - 1) % 10
 	local row = math.floor((index - 1) / 10) % 3
-	return CFrame.new(Config.at(stage, (column - 4.5) * 5, 4, 5 - row * 3))
+	return Track.frame(stage, (column - 4.5) * 5, 4, 5 - row * 3)
 end
 
--- Where a racer who fell comes back: on the ground of the checkpoint, near where they were.
-function Course.checkpointSpot(stage: number, checkpoint: number, x: number): CFrame
+-- Where a racer who fell comes back: on the ground of the checkpoint, on the side where they
+-- fell, facing down the course.
+function Course.checkpointSpot(stage: number, checkpoint: number, fell: Vector3): CFrame
 	if checkpoint == 1 then
 		return Course.startSpot(stage, math.random(1, 10))
 	end
-	local forward = Config.Checkpoints[checkpoint] + 3
-	return CFrame.new(Config.at(stage, math.clamp(x, -18, 18), 4, forward))
+	local _, _, x = Track.locate(fell)
+	local spot = Track.frame(stage, math.clamp(x, -16, 16), 4, Config.Checkpoints[checkpoint] + 4)
+	return CFrame.lookAlong(spot.Position, spot.LookVector * Vector3.new(1, 0, 1))
 end
 
 -- Starts the confetti. Returns where the winner stands, facing back down the course.
 function Course.celebrate(): CFrame
 	confetti.Enabled = true
-	return CFrame.new(Config.at(Config.Stages, 0, 9, Config.PodiumAt))
-		* CFrame.Angles(0, math.pi, 0)
+	return Track.frame(Config.Stages, 0, 9, Config.PodiumAt) * CFrame.Angles(0, math.pi, 0)
 end
 
 function Course.lobbySpot(): CFrame

@@ -6,6 +6,8 @@ local Workspace = game:GetService("Workspace")
 
 local Config =
 	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript)
+local Track =
+	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Track") :: ModuleScript)
 
 local DAY_AMBIENT = Lighting.OutdoorAmbient
 local NIGHT_AMBIENT = Color3.fromRGB(215, 205, 235)
@@ -30,7 +32,7 @@ function Sky.update(elapsed: number)
 	if not camera then
 		return
 	end
-	local stage = math.floor(Config.distance(camera.CFrame.Position) / Config.StageLength) + 1
+	local stage = Track.locate(camera.CFrame.Position)
 	local theme = Config.theme(stage)
 	local blend = 1 - math.exp(-elapsed * 1.5)
 	haze = haze:Lerp(theme.haze, blend)

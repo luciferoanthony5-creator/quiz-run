@@ -9,6 +9,8 @@ local Workspace = game:GetService("Workspace")
 
 local Config =
 	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript)
+local Track =
+	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Track") :: ModuleScript)
 local Bots = require(script.Parent.Bots)
 local Course = require(script.Parent.Course)
 local Obstacles = require(script.Parent.Obstacles)
@@ -88,16 +90,16 @@ local function noteCheckpoint(one: Racer)
 		one.stage, one.checkpoint = stageNow, 1
 	end
 	local position = one.root.Position
-	local forward = Config.distance(position) - (stageNow - 1) * Config.StageLength
+	local stage, forward, _, height = Track.locate(position)
 	local following = Config.Checkpoints[one.checkpoint + 1]
-	if following and forward > following + 0.5 and position.Y > Config.FloorY + 1 then
+	if stage == stageNow and following and forward > following + 0.5 and height > 1 then
 		one.checkpoint += 1
 	end
 end
 
 local function backToCheckpoint(one: Racer)
 	noteCheckpoint(one)
-	put(one, Course.checkpointSpot(stageNow, one.checkpoint, one.root.Position.X))
+	put(one, Course.checkpointSpot(stageNow, one.checkpoint, one.root.Position))
 end
 
 -- Waits while keeping the standing list honest: whoever left or died is out, and whoever
@@ -144,9 +146,21 @@ local function enter(model: Model, player: Player?, name: string)
 	end
 end
 
+-- Players who can see the game. Somebody who just joined may still be loading, or watching the
+-- ad Roblox shows meanwhile; they wait in the lobby for the next race.
+local function readyPlayers(): { Player }
+	local ready = {}
+	for _, player in Players:GetPlayers() do
+		if player.Presence == Enum.PlayerPresence.Connected then
+			table.insert(ready, player)
+		end
+	end
+	return ready
+end
+
 local function gather()
 	standing = {}
-	for _, player in Players:GetPlayers() do
+	for _, player in readyPlayers() do
 		if player.Character then
 			enter(player.Character, player, player.DisplayName)
 		end
@@ -246,7 +260,7 @@ local function playStage(stage: number)
 	sendBots(function()
 		local bay = Bots.guess(question.answer, difficulty)
 		local x = Config.bayX(bay) + math.random(-4, 4)
-		return bay, Config.at(stage, x, 0, Config.BaysFrom + math.random(9, 24))
+		return bay, Track.at(stage, x, 0, Config.BaysFrom + math.random(9, 24))
 	end, function()
 		return open
 	end)
@@ -323,7 +337,7 @@ local function playSprint()
 	show({ Phase = "Sprint", Number = stage, Correct = 0 })
 	local open = true
 	sendBots(function()
-		return 0, Config.at(stage, math.random(-10, 10), 0, Config.FinishAt + 4)
+		return 0, Track.at(stage, math.random(-10, 10), 0, Config.FinishAt + 4)
 	end, function()
 		return open
 	end)
@@ -332,7 +346,7 @@ local function playSprint()
 	local function check(timeUp: boolean): boolean
 		local distances = {}
 		for index, one in standing do
-			distances[index] = Config.distance(one.root.Position)
+			distances[index] = Track.distance(one.root.Position)
 		end
 		local index = Rules.sprintWinner(distances, timeUp)
 		winner = if index then standing[index] else nil
@@ -410,7 +424,7 @@ end
 local function intermission()
 	local needed = if Config.FillWithBotsTo >= 2 then 1 else 2
 	show({ Phase = "Intermission", Standing = 0, Correct = 0, Number = 0 })
-	while #Players:GetPlayers() < needed do
+	while #readyPlayers() < needed do
 		say("Waiting for players", "")
 		show({ EndsAt = 0 })
 		task.wait(0.5)

@@ -53,18 +53,11 @@ local function crumble(tile: BasePart)
 	tile.CanCollide = false
 	TweenService:Create(tile, FALL, { CFrame = frame - Vector3.new(0, 22, 0), Transparency = 1 })
 		:Play()
-	local under = tile:FindFirstChild("Under")
-	if under and under:IsA("BasePart") then
-		under.Transparency = 1
-	end
 	task.wait(Config.CrumbleBackSeconds)
 	-- The tag is gone if the server has dropped this lane for good.
 	if tile.Parent and tile:HasTag(Config.CrumbleTag) then
 		tile.CFrame, tile.Color = frame, color
 		tile.Transparency, tile.CanCollide = 0, true
-		if under and under:IsA("BasePart") then
-			under.Transparency = 0
-		end
 	end
 	falling[tile] = nil
 end

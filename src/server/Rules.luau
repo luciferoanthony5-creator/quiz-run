@@ -3,6 +3,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config =
 	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config") :: ModuleScript)
+local Track =
+	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Track") :: ModuleScript)
 
 local Rules = {}
 
@@ -13,16 +15,17 @@ export type Verdict = {
 
 -- The answer bay under a position in a stage, or nil outside the bays.
 function Rules.bayAt(position: Vector3, stage: number): number?
-	local forward = Config.distance(position) - (stage - 1) * Config.StageLength
+	local at, forward, x, height = Track.locate(position)
 	if
-		position.Y < Config.FloorY - 1
+		at ~= stage
+		or height < -1
 		or forward < Config.BaysFrom
 		or forward > Config.BaysTo
-		or math.abs(position.X) >= 2 * Config.BayWidth
+		or math.abs(x) >= 2 * Config.BayWidth
 	then
 		return nil
 	end
-	return math.floor(position.X / Config.BayWidth) + 3
+	return math.floor(x / Config.BayWidth) + 3
 end
 
 -- The topic pad under a position in the lobby, or nil.

@@ -2,6 +2,7 @@
 -- Studio test runner. Runs at server start when ServerScriptService has the attribute
 -- RunTests = true. Prints one line per case and returns true only if everything passed.
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+local Track = require(game:GetService("ReplicatedStorage").Shared.Track)
 local Questions = require(script.Parent.Questions)
 local Rules = require(script.Parent.Rules)
 
@@ -78,15 +79,28 @@ local CASES: { { name: string, run: () -> () } } = {
 			local middle = (Config.BaysFrom + Config.BaysTo) / 2
 			for stage = 1, Config.Stages - 1 do
 				for bay = 1, 4 do
-					local at = Config.at(stage, Config.bayX(bay), 3, middle)
+					local at = Track.at(stage, Config.bayX(bay), 3, middle)
 					expect(Rules.bayAt(at, stage) == bay)
 					expect(Rules.bayAt(at, stage + 1) == nil, "found in the wrong stage")
 				end
-				expect(Rules.bayAt(Config.at(stage, 0, 3, 10), stage) == nil)
-				expect(
-					Rules.bayAt(Config.at(stage, 5, -9, middle), stage) == nil,
-					"under the floor"
-				)
+				expect(Rules.bayAt(Track.at(stage, 0, 3, 10), stage) == nil)
+				expect(Rules.bayAt(Track.at(stage, 5, -9, middle), stage) == nil, "under the floor")
+			end
+		end,
+	},
+	{
+		name = "the course bends but stays over the water, and places on it are found again",
+		run = function()
+			for stage = 1, Config.Stages do
+				for forward = 1, Config.StageLength - 1, 7 do
+					local position = Track.at(stage, 9, 4, forward)
+					local found, along, x = Track.locate(position)
+					expect(found == stage, `stage {stage} at {forward}: found {found}`)
+					expect(math.abs(along - forward) < 2 and math.abs(x - 9) < 1.5)
+					expect(math.abs(position.X) < Config.ValleyWidth / 2 - 20, "in the bank")
+				end
+				local finish = Track.frame(stage, 0, 0, Config.StageLength)
+				expect(finish.LookVector.Z < -0.999, `stage {stage} does not end straight`)
 			end
 		end,
 	},

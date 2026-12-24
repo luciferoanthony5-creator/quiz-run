@@ -7,21 +7,21 @@ Config.IntermissionSeconds = 20
 Config.ReadySeconds = 3
 Config.LockSeconds = 1.5 -- suspense between the bays closing and the answer
 Config.RevealSeconds = 3
-Config.SprintSeconds = 40
+Config.SprintSeconds = 45
 Config.WinnerSeconds = 10
 Config.EveryoneInSeconds = 3 -- the clock drops to this once everyone is in a bay
 
 -- Time to run a stage and answer starts at the first number and shrinks per question.
-Config.AnswerSecondsFirst = 30
+Config.AnswerSecondsFirst = 38
 Config.AnswerSecondsStep = 1
-Config.AnswerSecondsLeast = 24
+Config.AnswerSecondsLeast = 30
 
 Config.MediumFromQuestion = 4
 Config.HardFromQuestion = 7
 
 -- Running. A boost pad raises the speed for a moment.
-Config.RunSpeed = 28
-Config.BoostSpeed = 46
+Config.RunSpeed = 32
+Config.BoostSpeed = 52
 Config.BoostSeconds = 0.9
 Config.BoostTag = "Boost"
 Config.CrumbleTag = "Crumble"
@@ -34,26 +34,35 @@ Config.FillWithBotsTo = 2
 -- Chance that a bot knows the answer, by question difficulty.
 Config.BotAccuracy = { 0.88, 0.75, 0.6 }
 
--- Course. Racers start at the origin and run along -Z. Every stage is a race of three regular
--- parkour segments to the next question: a fork into four parkour lanes side by side, one for
--- each answer, each ending in its bay. The last stage is parkour all the way to the finish.
+-- Course. It winds over the water along the line in Track.luau; lengths run along that line.
+-- Every stage is a race of four parkour segments to the next question: a fork into four parkour
+-- lanes side by side, one for each answer, each ending in its bay. The last stage is parkour
+-- all the way to the finish.
 Config.Stages = 10
-Config.StageLength = 250
-Config.FloorY = 50
+Config.StageLength = 350
+Config.FloorY = 50 -- of the lowest ground; hills rise above it
 Config.CatchY = 38 -- a racer below this fell and goes back to the last checkpoint
+Config.WaterY = 35.5
 Config.CourseWidth = 60
-Config.SegmentStarts = { 16, 66, 116 }
-Config.SegmentLength = 40
-Config.ForkFrom = 156
-Config.LanesFrom = 176
-Config.LaneLength = 30
-Config.BaysFrom = 206
-Config.BaysTo = 242
+Config.ValleyWidth = 240 -- of the water between the banks
+Config.SegmentStarts = { 16, 76, 136, 196 }
+Config.SegmentLength = 48
+-- Bends and hills: a zone is a segment and the ground after it. The sharpest bend of a stage,
+-- in degrees a zone, grows from the first stage to the last.
+Config.ZonesFrom = 16
+Config.ZoneLength = 60
+Config.BendFirst = 55
+Config.BendLast = 75
+Config.ForkFrom = 244
+Config.LanesFrom = 266
+Config.LaneLength = 36
+Config.BaysFrom = 302
+Config.BaysTo = 338
 Config.BayWidth = 15
-Config.FinishAt = 216
-Config.PodiumAt = 236
+Config.FinishAt = 312
+Config.PodiumAt = 332
 -- Where a stage's solid ground begins. Reaching one makes it the checkpoint.
-Config.Checkpoints = { 0, 56, 106, 156 }
+Config.Checkpoints = { 0, 64, 124, 184, 244 }
 Config.LobbyPosition = Vector3.new(0, 66, 58)
 
 -- Quizzes the lobby votes on, by standing on a pad. Each id names a module in
@@ -171,23 +180,13 @@ function Config.theme(stage: number): Theme
 	return Config.Themes[math.clamp(math.ceil(stage / 2), 1, #Config.Themes)]
 end
 
--- A point on the course: `x` to the right, `y` above the ground, `forward` into the stage.
-function Config.at(stage: number, x: number, y: number, forward: number): Vector3
-	return Vector3.new(x, Config.FloorY + y, -(stage - 1) * Config.StageLength - forward)
-end
-
--- How far along the whole course a position is, in studs.
-function Config.distance(position: Vector3): number
-	return -position.Z
-end
-
 function Config.bayX(bay: number): number
 	return (bay - 2.5) * Config.BayWidth
 end
 
 -- How hard a stage's parkour is, up to 1 in the last stage.
 function Config.hardness(stage: number): number
-	return 0.15 + 0.85 * (stage - 1) / (Config.Stages - 1)
+	return 0.3 + 0.7 * (stage - 1) / (Config.Stages - 1)
 end
 
 -- Distance of the finish line from the start.
